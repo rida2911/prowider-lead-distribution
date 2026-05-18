@@ -1,0 +1,66 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Service {
+  id    Int    @id @default(autoincrement())
+  name  String @unique
+  leads Lead[]
+}
+
+model Provider {
+  id              Int          @id @default(autoincrement())
+  name            String       @unique
+  monthlyQuota    Int          @default(10)
+  leadsReceived   Int          @default(0)
+  allocationIndex Int          @default(0) // tracks round-robin position
+  assignments     Assignment[]
+}
+
+model Lead {
+  id          Int          @id @default(autoincrement())
+  name        String
+  phone       String
+  city        String
+  description String
+  serviceId   Int
+  service     Service      @relation(fields: [serviceId], references: [id])
+  assignments Assignment[]
+  createdAt   DateTime     @default(now())
+
+  @@unique([phone, serviceId]) // DB-level duplicate enforcement
+}
+
+model Assignment {
+  id         Int      @id @default(autoincrement())
+  leadId     Int
+  providerId Int
+  lead       Lead     @relation(fields: [leadId], references: [id])
+  provider   Provider @relation(fields: [providerId], references: [id])
+  createdAt  DateTime @default(now())
+
+  @@unique([leadId, providerId])
+}
+
+// Tracks which provider to use next in round-robin, per service pool
+// Persists across server restarts
+model AllocationState {
+  id        Int    @id @default(autoincrement())
+  serviceId Int
+  poolIndex Int    @default(0) // index into the optional pool for this service
+
+  @@unique([serviceId])
+}
+
+// For webhook idempotency
+model WebhookEvent {
+  id          Int      @id @default(autoincrement())
+  eventId     String   @unique
+  eventType   String
+  processedAt DateTime @default(now())
+}
